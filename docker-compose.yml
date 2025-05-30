@@ -2,7 +2,7 @@ services:
   gre-flashcard-api:
     build:
       context: .
-    container_name: gre-flashcard-api
+    container_name: gre-flashcard-service
     restart: always
     expose:
       - "3000"
