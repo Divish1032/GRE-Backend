@@ -1,61 +1,40 @@
 services:
-  # --- Node.js Application Service ---
-  nodejs-app:
+  gre-flashcard-api:
     build:
-      context: . # Build the image from the current directory (where Dockerfile is)
-    container_name: gre-flashcard-api # A friendly name for your container
-    restart: always # Always restart if it stops
+      context: .
+    container_name: gre-flashcard-api
+    restart: always
     expose:
-      - "3000" # Expose port 3000 internally for Traefik to access
-
-    # Environment variables for your Node.js application
-    # These will be loaded from a .env file located next to this docker-compose.yml
+      - "3000"
     environment:
-      PORT: 3000 # Your Node.js app will listen on this port inside the container
+      PORT: 3000 
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       GEMINI_URL: ${GEMINI_URL}
       FIREBASE_SERVICE_ACCOUNT_KEY: ${FIREBASE_SERVICE_ACCOUNT_KEY}
-
-    # Traefik labels for automatic service discovery and routing
     labels:
-      - "traefik.enable=true" # Enable Traefik for this service
+      - "traefik.enable=true" 
+      - "traefik.http.routers.gre-flashcard-api.entrypoints=web"
+      - "traefik.http.routers.gre-flashcard-api.rule=Host(`34.234.128.198`)"
+      - "traefik.http.services.gre-flashcard-api.loadbalancer.server.port=3000"
 
-      # Router definition: how external requests are routed to this service
-      # It will listen on the 'web' entrypoint (port 80 by default in Traefik)
-      # and respond to requests for your EC2's public IP or domain.
-      - "traefik.http.routers.nodejs-app.entrypoints=web"
-      - "traefik.http.routers.nodejs-app.rule=Host(`34.234.128.198`)" # IMPORTANT: Replace with your actual EC2 IP or domain
-
-      # Service definition: how Traefik connects to the Node.js container
-      - "traefik.http.services.nodejs-app.loadbalancer.server.port=3000" # Node.js app's internal port
-
-  # --- Traefik Reverse Proxy Service ---
   traefik:
-    image: traefik:v3.0 # Use the latest stable v3 Traefik image
-    container_name: traefik # A friendly name for the Traefik container
-    restart: always # Always restart if it stops
+    image: traefik:v3.0 
+    container_name: traefik
+    restart: always
     command:
-      # Enable Docker as a provider for dynamic configuration
       - "--providers.docker=true"
-      - "--providers.docker.exposedbydefault=false" # Only expose services with traefik.enable=true
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.traefik.address=:8080"
 
-      # Define entrypoints (ports Traefik listens on)
-      - "--entrypoints.web.address=:80" # Standard HTTP port
-      - "--entrypoints.traefik.address=:8080" # For Traefik's web UI
+      - "--api=true"
+      - "--api.dashboard=true"
+      - "--api.insecure=true"
 
-      # Enable Traefik's API and Dashboard
-      - "--api=true" # Enable the API
-      - "--api.dashboard=true" # Enable the dashboard (accessible via the API)
-      - "--api.insecure=true" # Allows dashboard access without additional auth (OK for private testing, NOT for production)
-
-      # Enable access logs
       - "--accesslog=true"
       - "--log.level=INFO"
-
     ports:
-      - "80:80"     # Map host port 80 to container port 80 (for HTTP)
-      - "8080:8080" # Map host port 8080 to container port 8080 (for Traefik Dashboard)
-
+      - "80:80" 
+      - "8080:8080"
     volumes:
-      # Mount the Docker socket so Traefik can discover containers
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
