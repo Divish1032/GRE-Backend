@@ -1,0 +1,126 @@
+# GRE Flashcard Node.js Service
+
+This guide walks you through setting up the Node.js project, obtaining your Firebase service account credentials, and deploying the `server.js` API with Firebase Auth and Gemini integration.
+
+---
+
+## 1. Prerequisites
+
+* **Node.js** v18+ installed
+* **npm** (bundled with Node.js)
+* A **Firebase project** with Admin SDK access
+* A **Gemini API key** and endpoint URL
+
+---
+
+## 2. Create the project directory & initialize
+
+```bash
+# 1. Make a folder and navigate into it\mkdir gre-flashcard-api && cd gre-flashcard-api
+
+# 2. Initialize a new Node.js project
+npm init -y
+```
+
+This creates a `package.json` with defaults.
+
+---
+
+## 3. Install dependencies
+
+```bash
+npm install express cors axios dotenv firebase-admin
+```
+
+* **express**: HTTP server
+* **cors**: Cross-origin middleware
+* **axios**: HTTP client for Gemini calls
+* **dotenv**: Load `.env` file
+* **firebase-admin**: Firestore & Auth
+
+---
+
+## 4. Obtain Firebase Service Account Key
+
+1. Go to Firebase Console → Project Settings → Service accounts.
+2. Click **Generate new private key**.
+3. **Download** the JSON file and rename it to `serviceAccountKey.json`.
+
+Place `serviceAccountKey.json` in the project root (do **not** commit to Git!).
+
+---
+
+## 5. Create a `.env` file
+
+```ini
+# .env
+PORT=3000
+GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+GEMINI_URL=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent
+GOOGLE_APPLICATION_CREDENTIALS=./serviceAccountKey.json
+```
+
+* `GOOGLE_APPLICATION_CREDENTIALS` tells `firebase-admin` where to find your service account.
+
+---
+
+## 6. Create `server.js`
+
+This is your main API file. It:
+
+* Loads environment variables
+* Initializes Firebase Admin with the service account
+* Sets up auth middleware to verify Firebase ID tokens
+* Implements `/getFlashcard` POST handler
+
+```js
+// server.js
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const axios = require('axios');
+const admin = require('firebase-admin');
+const { FieldValue } = require('firebase-admin/firestore');
+
+// Initialize Firebase Admin with service account
+admin.initializeApp({
+  credential: admin.credential.cert(require(process.env.GOOGLE_APPLICATION_CREDENTIALS)),
+});
+const db = admin.firestore();
+```
+
+*(Then paste the rest of your `server.js` from the previous code snippet.)*
+
+---
+
+## 7. Add `.gitignore`
+
+```gitignore
+node_modules/
+.env
+serviceAccountKey.json
+```
+
+---
+
+## 8. Run Locally
+
+```bash
+node server.js
+```
+
+Visit `http://localhost:3000/getFlashcard` with a POST and `Authorization: Bearer <Firebase ID token>` header.
+
+---
+
+## 9. Deploy to Production
+
+Choose your platform (Cloud Run, EC2, etc.):
+
+1. **Dockerize** or deploy directly.
+2. Set environment variables in your hosting environment.
+3. Ensure `serviceAccountKey.json` is available or migrate to `application-default` credentials.
+
+---
+
+That’s it! You now have a Node.js service with Firebase Auth middleware, Firestore caching, and Gemini-powered GRE flashcards.
