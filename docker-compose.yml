@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # --- Node.js Application Service ---
   nodejs-app:
@@ -43,15 +41,16 @@ services:
 
       # Define entrypoints (ports Traefik listens on)
       - "--entrypoints.web.address=:80" # Standard HTTP port
-      - "--entrypoints.dashboard.address=:8080" # For Traefik's web UI
+      - "--entrypoints.traefik.address=:8080" # For Traefik's web UI
 
-      # Enable Traefik's API and Dashboard (for monitoring)
-      - "--api.dashboard=true"
+      # Enable Traefik's API and Dashboard
+      - "--api=true" # Enable the API
+      - "--api.dashboard=true" # Enable the dashboard (accessible via the API)
       - "--api.insecure=true" # Allows dashboard access without additional auth (OK for private testing, NOT for production)
 
       # Enable access logs
       - "--accesslog=true"
-      - "--log.level=INFO" # Log level (DEBUG, INFO, WARN, ERROR, FATAL, PANIC)
+      - "--log.level=INFO"
 
     ports:
       - "80:80"     # Map host port 80 to container port 80 (for HTTP)
