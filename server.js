@@ -5,10 +5,29 @@ const axios = require("axios");
 const admin = require("firebase-admin");
 const { FieldValue } = require("firebase-admin/firestore");
 
-// Initialize Firebase Admin SDK using default credentials or service account
-admin.initializeApp({
-  credential: admin.credential.applicationDefault(),
-});
+// --- Firebase Initialization ---
+const serviceAccountKeyString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+
+if (!serviceAccountKeyString) {
+  console.error(
+    "Error: FIREBASE_SERVICE_ACCOUNT_KEY environment variable is not set."
+  );
+  process.exit(1);
+}
+
+try {
+  const serviceAccount = JSON.parse(serviceAccountKeyString);
+  admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount),
+  });
+} catch (error) {
+  console.error(
+    "Error initializing Firebase Admin SDK or parsing service account key:",
+    error
+  );
+  process.exit(1);
+}
+
 const db = admin.firestore();
 
 const app = express();
@@ -37,17 +56,15 @@ async function authenticate(req, res, next) {
 // Flashcard endpoint
 app.post("/getFlashcard", async (req, res) => {
   try {
-    const { word, country, nativeLanguage } = req.body;
-    if (!word || !country || !nativeLanguage) {
+    const { word, country } = req.body;
+    if (!word || !country) {
       return res.status(400).json({
-        error: "Missing one of: word, country, nativeLanguage",
+        error: "Missing one of: word, country",
       });
     }
 
     // Construct deterministic Firestore document ID
     const docId = `${word.trim().toLowerCase()}-${country
-      .trim()
-      .toLowerCase()}-${nativeLanguage
       .trim()
       .toLowerCase()}`;
     const docRef = db.collection("meanings").doc(docId);
@@ -78,12 +95,6 @@ app.post("/getFlashcard", async (req, res) => {
         * Use simple English words in the sentences.
     3.  **Mnemonic:**
         * Create a memorable mnemonic using simple English words with short story which can be understood by a 8 year old kid.
-    **User Context (for your understanding):**
-    ${
-      nativeLanguage !== undefined
-        ? `User's native language: ${nativeLanguage}.`
-        : ""
-    }
     **Produce only the JSON object. Do not include any conversational filler, greetings, or other text outside the JSON structure.**
     `.trim();
 
@@ -130,7 +141,6 @@ app.post("/getFlashcard", async (req, res) => {
     const record = {
       word,
       country,
-      nativeLanguage,
       meaning: payload.meaning,
       sentences: payload.sentences,
       mnemonic: payload.mnemonic,
@@ -138,7 +148,11 @@ app.post("/getFlashcard", async (req, res) => {
     };
     await docRef.set(record);
 
-    return res.json({ source: "ai", gptModel: 'gemini-2.0-flash-lite', ...record });
+    return res.json({
+      source: "ai",
+      gptModel: "gemini-2.0-flash-lite",
+      ...record,
+    });
   } catch (err) {
     console.error("Error in /getFlashcard:", err);
     return res.status(500).json({ error: err.message || err.toString() });
