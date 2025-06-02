@@ -1,5 +1,6 @@
-// swagger.js
+// config/swagger.js
 const swaggerJSDoc = require("swagger-jsdoc");
+const path = require("path");
 
 const options = {
   definition: {
@@ -9,10 +10,8 @@ const options = {
       version: "1.0.0",
       description: "Generate or fetch GRE flashcards via cache/AI",
     },
-    servers: [{ url: `http://localhost:${process.env.PORT || 3000}` }],
   },
-  // point to the files where you document your endpoints with JSDoc
-  apis: ["./server.js"],
+  apis: [path.join(__dirname, "../routes/*.js")],
 };
 
 module.exports = swaggerJSDoc(options);
