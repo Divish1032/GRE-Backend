@@ -136,6 +136,4 @@ const { deleteAccount } = require("../controllers/deleteAccountController");
  */
 router.post("/getFlashcards", authenticate, getFlashcards);
 
-router.post("/deleteAccount", authenticate, deleteAccount);
-
 module.exports = router;
