@@ -99,6 +99,8 @@ async function getFlashcards(req, res) {
       if (!raw) throw new Error("No output from Gemini API");
 
       const match = raw.match(/(\[[\s\S]*\])/);
+      console.log("------", match);
+
       if (!match) throw new Error("No JSON array found in model output");
 
       const aiCards = JSON.parse(match[1]);
