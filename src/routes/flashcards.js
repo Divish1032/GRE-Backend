@@ -3,6 +3,7 @@ const express = require("express");
 const router = express.Router();
 const authenticate = require("../middleware/auth");
 const { getFlashcards } = require("../controllers/flashcardsController");
+const { deleteAccount } = require("../controllers/deleteAccountController");
 
 /**
  * @swagger
@@ -133,6 +134,8 @@ const { getFlashcards } = require("../controllers/flashcardsController");
  *                   "country": "India"
  *                 }'
  */
-router.post("/getFlashcards", getFlashcards);
+router.post("/getFlashcards", authenticate, getFlashcards);
+
+router.post("/deleteAccount", authenticate, deleteAccount);
 
 module.exports = router;
