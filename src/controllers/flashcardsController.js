@@ -2,9 +2,25 @@
 const axios = require("axios");
 const { FieldValue } = require("firebase-admin/firestore");
 const { db } = require("../config/firebase");
+const path = require("path");
+const fs = require("fs");
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_URL = process.env.GEMINI_URL;
+
+// Load GRE words dictionary once at startup
+let greWordsDictionary = {};
+try {
+  const greWordsPath = path.join(__dirname, "../../dictionary/gre_words.json");
+  const greWordsData = JSON.parse(fs.readFileSync(greWordsPath, "utf-8"));
+  greWordsDictionary = greWordsData.reduce((acc, item) => {
+    acc[item.word.toLowerCase()] = item.meaning;
+    return acc;
+  }, {});
+  console.log(`Loaded ${Object.keys(greWordsDictionary).length} GRE words into dictionary`);
+} catch (error) {
+  console.error("Failed to load GRE words dictionary:", error.message);
+}
 
 /**
  * POST /getFlashcards
@@ -30,16 +46,19 @@ async function getFlashcards(req, res) {
       !country
     ) {
       return res.status(400).json({
-        error:
-          "Request body must include:\n" +
-          "  • words: non-empty array of ≤10 strings\n" +
-          "  • country: non-empty string\n" +
-          "  • model: optional, one of " +
-          JSON.stringify(MODEL_LIST),
+        error: "Invalid request body",
+        message: "Please provide valid request parameters",
+        required: {
+          words: "Non-empty array of 1-10 strings",
+          country: "Non-empty string"
+        },
+        optional: {
+          model: `One of: ${MODEL_LIST.join(", ")}`
+        }
       });
     }
-
-    const normalized = words.map((w) => w.trim());
+    
+    const normalized = [...new Set(words.map((w) => w.trim().toLowerCase()))];
     const countryKey = country.trim().toLowerCase();
     const docRefs = normalized.map((w) =>
       db.collection("meanings").doc(`${w.toLowerCase()}-${countryKey}`)
@@ -54,40 +73,55 @@ async function getFlashcards(req, res) {
     });
 
     const toFetch = normalized.filter((w) => !results[w]);
-    console.log(JSON.stringify(toFetch));
+
     if (toFetch.length) {
-      const dynamicPrompt = `
-      You are an expert GRE tutor, highly skilled at explaining complex vocabulary in a simple, relatable, and memorable way.  
-      Your task is to return, **for every GRE-approved word in this list only →** '${JSON.stringify(
-        toFetch
-      )}', an object containing its meanings and learner-friendly aids.
+      // Build word definitions from dictionary
+      const wordDefinitions = toFetch.map(word => {
+        const meaning = greWordsDictionary[word.toLowerCase()];
+        return { word, meaning: meaning || "NOT_FOUND" };
+      }).filter(item => item.meaning !== "NOT_FOUND");
 
-      ### Output rules
-      1. **Return one valid JSON array — nothing else.** No markdown fences, no commentary.  
-      2. Each element **must contain these keys in this exact order**:  
-        - 'word'    [the queried word]
-        - 'meaning'   [Exact dictionary meaning from Merriam-Webster dictionary with simple english words used which will be helpful in GRE exam] 
-        - 'custom_meaning'    [≤ 25 words, relatable to 20-30-year-olds living in ${country}]
-        - 'sentences'   [array of exactly 3 strings]
+      if (wordDefinitions.length === 0) {
+        // None of the words exist in GRE dictionary
+        const ordered = normalized.map((w) => results[w]);
+        const notNullResult = ordered.filter((c) => c);
+        console.log('No words exists in the GRE dictionary');
+        
+        return res.json(notNullResult);
+      }
 
-      3. **Reject** any input word not on a standard GRE list by removing that from final response list.
+      const dynamicPrompt = `You are a GRE vocabulary expert creating effective flashcards for exam preparation.
 
-      ### Sentence constraints (all three)
-      - Begin with **“Picture”, “Visualize”, or “Imagine”.**  
-      - ≤ 25 words each, simple English.  
-      - Paint scenarios relatable to a 20-30-year-old in **${country}** and weave in at least one well-known local pop-culture reference (series, song, movie, sport, etc.).  
-      - **Do NOT start any sentence with “In ${country}”.**
+TASK: Generate flashcard data for each word below. Use ONLY the provided dictionary meanings.
 
-      ### Global constraints
-      - Use only ASCII characters.  
-      - Only give me data for the words in the list that I provided.
-      - If words have spelling mistake reject that word by removing that from final response list. Don't assume typos.
-      - Avoid words above 8th-grade Flesch-Kincaid level in **custom_meaning** and **sentences**.  
-      - No trailing commas; ensure 'JSON.parse()' would succeed. If it wouldn't, regenerate internally before responding.
+WORD DATA:
+${wordDefinitions.map(wd => `- "${wd.word}": ${wd.meaning}`).join('\n')}
 
-      ### VVV IMPORTANT - 
-      Generating text for the following words keep in mind that this is a GRE exam preparation and the user is looking for flashcards to help them learn these words.
-      `.trim();
+OUTPUT FORMAT: Return a valid JSON array with NO markdown fences or extra text.
+
+Each object must have these exact keys:
+{
+  "word": "the word exactly as provided",
+  "meaning": "the EXACT meaning provided above - DO NOT modify or rephrase",
+  "custom_meaning": "simplified explanation in ≤25 words for 20-30 year olds in ${country}",
+  "sentences": ["sentence1", "sentence2", "sentence3"]
+}
+
+SENTENCE RULES (create exactly 3):
+- Start each with: "Picture", "Visualize", or "Imagine"
+- Maximum 25 words per sentence
+- Use simple English (8th grade reading level)
+- Create relatable scenarios for 20-30 year olds in ${country}
+- Include local pop-culture references (movies, shows, sports, music)
+- NEVER start with "In ${country}"
+- Use the word naturally in context
+
+CONSTRAINTS:
+- Use only ASCII characters
+- Return data ONLY for words in the list above
+- Preserve exact meanings from the word data
+- Ensure valid JSON (no trailing commas)
+- Focus on GRE exam preparation context`.trim();
 
       const aiResponse = await axios.post(
         `${GEMINI_URL}/${model}:generateContent?key=${GEMINI_API_KEY}`,
@@ -107,7 +141,7 @@ async function getFlashcards(req, res) {
 
       await Promise.all(
         aiCards.map(async (card) => {
-          const w = card.word.trim();
+          const w = card.word.trim().toLowerCase();
           const docId = `${w.toLowerCase()}-${countryKey}`;
           const record = {
             word: w,
