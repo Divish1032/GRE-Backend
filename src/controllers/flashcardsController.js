@@ -30,6 +30,8 @@ async function getFlashcards(req, res) {
   try {
     let { words, country, model } = req.body;
 
+    country = country.replace(/^country_/, "");
+
     const MODEL_LIST = [
       "gemma-3n-e4b-it",
       "gemini-1.5-flash-8b",
